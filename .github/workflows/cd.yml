@@ -78,6 +78,7 @@ jobs:
             printf '%s\n' "$ACR_PASSWORD" | docker login "${REFDB_IMAGE%%/*}" -u "$ACR_USERNAME" --password-stdin
 
             docker compose pull api
-            docker compose run --rm -T --no-deps --pull never import
+            # The import service uses the same image as api.
+            docker compose run --rm -T --no-deps import
             docker compose up -d --no-build --wait --wait-timeout 120 api
             docker tag "$REFDB_IMAGE" kawaru-refdb:local

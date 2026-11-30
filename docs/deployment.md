@@ -106,8 +106,8 @@ curl -fsS "$REFDB_URL/kegg/pathways/map00010/image" -o pathway.png
 ## 5. 手动导入
 
 ```sh
-docker compose run --rm -T --pull never import --dataset hmdb
-docker compose run --rm -T --pull never import --dataset kegg
+docker compose run --rm -T import --dataset hmdb
+docker compose run --rm -T import --dataset kegg
 ```
 
 导入按数据集查找最新目录。版本和表结构一致时会跳过。导入命令验证 SQLite 及相关 XML 或 PNG，写入临时表后切换。更换数据版本时，可以针对对应数据集单独执行导入命令。
@@ -115,7 +115,7 @@ docker compose run --rm -T --pull never import --dataset kegg
 需要重新导入或明确选择旧版时，也可以指定版本目录。
 
 ```sh
-docker compose run --rm -T --pull never import --dataset kegg --dir /data/kegg-2026-11-18 --yes
+docker compose run --rm -T import --dataset kegg --dir /data/kegg-2026-11-18 --yes
 ```
 
 成功发布后，CD 会将已部署镜像标为本地的 `kawaru-refdb:local`，供上述手动命令使用。
