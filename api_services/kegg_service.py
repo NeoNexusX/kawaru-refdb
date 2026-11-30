@@ -69,7 +69,6 @@ DATABASES = {
 }
 MASS_OPTIONS = ("exact_mass", "mol_weight")
 MAX_BRITE_DEPTH = 64  # 回溯 BRITE 父节点的上限（实际最深 24 层），防御环
-IMAGE_ROOT = "raw"  # 通路图在版本目录的 raw/ 下
 
 # 条目 ID 规则：(库名, 正则, 规范前缀)；大小写不敏感，输出统一成官方写法
 _ENTRY_RULES = (
@@ -569,7 +568,7 @@ async def resolve_pathway_image(session: AsyncSession, raw: str) -> tuple[str, P
         raise HTTPException(404, "KEGG entry not found")
 
     try:
-        path = build_data_file_path(root, KEGG_DATASET, version, f"{IMAGE_ROOT}/{rel_path}", f"{pathway_id}.png")
+        path = build_data_file_path(root, KEGG_DATASET, version, rel_path, f"{pathway_id}.png")
     except ValueError as exc:
         logger.error("kegg image path rejected pathway=%s: %s", pathway_id, exc)
         raise HTTPException(500, "Invalid reference file path") from exc

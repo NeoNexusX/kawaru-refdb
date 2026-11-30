@@ -1,10 +1,10 @@
 #########################
 # KEGG 数据集（参考库导入）
-# 职责: 校验 kegg-<版本>/ 目录（kegg.sqlite + manifest.json + raw/image/pathway/*.png），产出 11 张 kegg_ 表的数据
+# 职责: 校验 kegg-<版本>/ 目录（kegg.sqlite + manifest.json + image/pathway/*.png），产出 11 张 kegg_ 表的数据
 # 说明:
 #   - kegg.sqlite 的表与 kegg_ 表一一对应、列名一致（源表名 = 去掉 kegg_ 前缀），按主键顺序逐表直拷
 #   - 版本号取 manifest.json（kegg.sqlite 的 meta 里没有 version），必须与目录名 kegg-<版本> 一致
-#   - 通路图不入库：只校验 pathway_image 记录的文件在 raw/ 下、大小与 sha256 一致，接口从磁盘读
+#   - 通路图不入库：只校验 pathway_image 记录的文件（相对版本目录）存在、大小与 sha256 一致，接口从磁盘读
 #   - 建库建表、写入与原子切换由 tools/refdb_common.py 统一完成；命令行入口见 tools/refdb_sync.py
 #########################
 from __future__ import annotations
@@ -46,7 +46,6 @@ from tools.refdb_common import (
 SQLITE_NAME = "kegg.sqlite"
 MANIFEST_NAME = "manifest.json"
 EXPECTED_DATASET = "kegg"
-IMAGE_ROOT = "raw"  # pathway_image.rel_path 相对 raw/
 FK_EXAMPLES = 5
 
 RELEASE_TABLE = table_of(KeggReleaseInDB)
@@ -130,13 +129,13 @@ def verify_images(conn: sqlite3.Connection, version_dir: Path, check_files: bool
     """pathway_image：路径必须安全且文件名为 <通路ID>.png；check_files 时再核对文件存在、大小与 sha256"""
     rows = conn.execute("SELECT pathway_id, rel_path, bytes, sha256 FROM pathway_image ORDER BY pathway_id").fetchall()
     if check_files:
-        print(f"[kegg] 核对通路图：{version_dir / IMAGE_ROOT}/<rel_path>（{len(rows)} 张）...", flush=True)
+        print(f"[kegg] 核对通路图：{version_dir}/<rel_path>（{len(rows)} 张）...", flush=True)
     for pathway_id, rel_path, size, sha256 in rows:
         if not is_safe_rel_path(rel_path, f"{pathway_id}.png"):
             raise ValueError(f"通路图路径非法：{pathway_id} → {rel_path!r}")
         if not check_files:
             continue
-        path = version_dir / IMAGE_ROOT / rel_path
+        path = version_dir / rel_path
         if not path.is_file():
             raise ValueError(f"缺少通路图：{path}")
         if path.stat().st_size != size:

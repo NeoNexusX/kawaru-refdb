@@ -82,7 +82,7 @@ def _make_kegg_dir(
     manifest_version: str = VERSION,
     image: bytes | None = PNG,
 ) -> Path:
-    """按真实布局造一个 kegg-<版本>/ 目录：kegg.sqlite（meta 计数自动与行数一致）+ manifest.json + raw/ 下的通路图"""
+    """按真实布局造一个 kegg-<版本>/ 目录：kegg.sqlite（meta 计数自动与行数一致）+ manifest.json + image/pathway/ 下的通路图"""
     data = rows or _rows()
     version_dir = root / f"kegg-{VERSION}"
     version_dir.mkdir(parents=True)
@@ -102,7 +102,7 @@ def _make_kegg_dir(
         conn.close()
     (version_dir / "manifest.json").write_text(json.dumps({"dataset": "kegg", "version": manifest_version}), encoding="utf-8")
     if image is not None:
-        image_path = version_dir / "raw" / "image" / "pathway" / "map00010.png"
+        image_path = version_dir / "image" / "pathway" / "map00010.png"
         image_path.parent.mkdir(parents=True)
         image_path.write_bytes(image)
     return version_dir

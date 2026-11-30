@@ -41,7 +41,7 @@ GRANT SELECT, INSERT, CREATE, ALTER, DROP, INDEX
 | 数据包位置 | 导入和运行所需文件 |
 |---|---|
 | `hmdb-<版本>/` | `hmdb.sqlite`，以及索引指向的 `metabolites/…/*.xml`。目录版本须与 SQLite 的 `meta.version` 一致。 |
-| `kegg-<版本>/` | `kegg.sqlite`、`manifest.json` 和 `raw/image/pathway/*.png`。目录版本须与 manifest 一致。抓取时留下的 `raw/get/`、`list_*.tsv`、`link_*.tsv` 可省略。 |
+| `kegg-<版本>/` | `kegg.sqlite`、`manifest.json` 和 `image/pathway/*.png`。目录版本须与 manifest 一致。抓取结果里的通路图在 `raw/image/`，上传时放到版本目录下作为 `image/`；`raw/` 里的其他内容以及 `list_*.tsv`、`link_*.tsv` 可省略。 |
 
 ### HMDB 分卷上传
 

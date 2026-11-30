@@ -93,12 +93,12 @@ class KeggPathwayInDB(SQLModel, table=True):
 
 
 class KeggPathwayImageInDB(SQLModel, table=True):
-    """通路图 PNG 索引：文件在 {refdb.data_root}/kegg-{version}/raw/{rel_path}"""
+    """通路图 PNG 索引：文件在 {refdb.data_root}/kegg-{version}/{rel_path}"""
 
     __tablename__ = "kegg_pathway_image"  # type: ignore
 
     pathway_id: str = Field(primary_key=True, max_length=ID_LENGTH)
-    rel_path: str = Field(max_length=REL_PATH_MAX_LENGTH, description="相对 raw/ 的路径（如 image/pathway/map00010.png）")
+    rel_path: str = Field(max_length=REL_PATH_MAX_LENGTH, description="相对版本目录的路径（如 image/pathway/map00010.png）")
     width: int
     height: int
     bytes: int
