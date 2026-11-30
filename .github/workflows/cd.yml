@@ -1,0 +1,83 @@
+name: RefDB CD
+
+on:
+  push:
+    branches: [dev, main]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: refdb-cd-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    env:
+      DEPLOY_ENV: ${{ github.ref_name == 'main' && 'prod' || 'dev' }}
+      SSH_SECRET_PREFIX: ${{ github.ref_name == 'main' && 'PROD' || 'DEV' }}
+      IMAGE_TAG: ${{ github.ref_name == 'main' && 'sha' || 'dev' }}-${{ github.sha }}
+      ACR_REGISTRY: crpi-y6a776c9l4k3agmh.cn-hongkong.personal.cr.aliyuncs.com
+      ACR_PULL_REGISTRY: ${{ github.ref_name == 'main' && 'crpi-y6a776c9l4k3agmh-vpc.cn-hongkong.personal.cr.aliyuncs.com' || 'crpi-y6a776c9l4k3agmh.cn-hongkong.personal.cr.aliyuncs.com' }}
+      ACR_REPO: kawaru/kawaru-refdb
+    steps:
+      - uses: actions/checkout@v6
+
+      - uses: astral-sh/setup-uv@v7
+        with:
+          version: "0.11.19"
+
+      - name: Test RefDB
+        run: uv run --locked pytest -q
+
+      - name: Log in to ACR
+        uses: docker/login-action@v4
+        with:
+          registry: ${{ env.ACR_REGISTRY }}
+          username: ${{ secrets.ACR_USERNAME }}
+          password: ${{ secrets.ACR_PASSWORD }}
+
+      - name: Build and push RefDB image
+        uses: docker/build-push-action@v7
+        with:
+          context: .
+          file: docker/Dockerfile
+          push: true
+          provenance: false
+          sbom: false
+          tags: ${{ env.ACR_REGISTRY }}/${{ env.ACR_REPO }}:${{ env.IMAGE_TAG }}
+
+      - name: Sync RefDB Compose
+        uses: appleboy/scp-action@v0.1.7
+        with:
+          host: ${{ secrets[format('{0}_SSH_HOST', env.SSH_SECRET_PREFIX)] }}
+          username: ${{ secrets[format('{0}_SSH_USER', env.SSH_SECRET_PREFIX)] }}
+          key: ${{ secrets[format('{0}_SSH_KEY', env.SSH_SECRET_PREFIX)] }}
+          source: compose.yaml
+          target: /opt/kawaru-refdb-${{ env.DEPLOY_ENV }}/
+
+      - name: Pull, import, and start RefDB
+        uses: appleboy/ssh-action@v1.2.0
+        env:
+          ACR_USERNAME: ${{ secrets.ACR_USERNAME }}
+          ACR_PASSWORD: ${{ secrets.ACR_PASSWORD }}
+          REFDB_IMAGE: ${{ env.ACR_PULL_REGISTRY }}/${{ env.ACR_REPO }}:${{ env.IMAGE_TAG }}
+        with:
+          host: ${{ secrets[format('{0}_SSH_HOST', env.SSH_SECRET_PREFIX)] }}
+          username: ${{ secrets[format('{0}_SSH_USER', env.SSH_SECRET_PREFIX)] }}
+          key: ${{ secrets[format('{0}_SSH_KEY', env.SSH_SECRET_PREFIX)] }}
+          envs: ACR_USERNAME,ACR_PASSWORD,REFDB_IMAGE,DEPLOY_ENV
+          script: |
+            set -eu
+            cd "/opt/kawaru-refdb-${DEPLOY_ENV}"
+            test -f .env
+
+            export DOCKER_CONFIG="$(mktemp -d)"
+            trap 'rm -rf "$DOCKER_CONFIG"' EXIT
+            printf '%s\n' "$ACR_PASSWORD" | docker login "${REFDB_IMAGE%%/*}" -u "$ACR_USERNAME" --password-stdin
+
+            docker compose pull api
+            docker compose run --rm -T --no-deps --pull never import
+            docker compose up -d --no-build --wait --wait-timeout 120 api
+            docker tag "$REFDB_IMAGE" kawaru-refdb:local
