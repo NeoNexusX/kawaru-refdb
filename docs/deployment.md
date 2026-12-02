@@ -16,38 +16,60 @@ RefDB 提供公开的 HMDB 和 KEGG 只读查询。客户端可以直接访问 `
 | 配置位置 | 名称 | 用途 |
 |---|---|---|
 | RefDB 仓库的 GitHub Actions Secrets | `ACR_USERNAME`、`ACR_PASSWORD` | 推送和拉取香港 ACR 的 `kawaru/kawaru-refdb` 镜像。先创建镜像仓库并给账号授权。 |
-| 同上 | `DEV_SSH_HOST`、`DEV_SSH_USER`、`DEV_SSH_KEY` | 测试服的地址、SSH 用户和私钥。 |
-| 同上 | `PROD_SSH_HOST`、`PROD_SSH_USER`、`PROD_SSH_KEY` | 正式服的地址、SSH 用户和私钥。 |
-| 每台服务器的 RefDB `.env` | `REFDB_DB_USER`、`REFDB_DB_PASSWORD` | API 和导入容器共用的 MariaDB 账号。 |
+| 同上 | `DEV_SSH_HOST`、`DEV_SSH_USER`、`DEV_SSH_KEY` | 测试服的地址、SSH 用户和私钥。[已经添加到RefDB  仓库] |
+| 同上 | `PROD_SSH_HOST`、`PROD_SSH_USER`、`PROD_SSH_KEY` | 正式服的地址、SSH 用户和私钥。【还没添加】 |
+| 每台服务器的 RefDB `.env` | `REFDB_DB_USER`、`REFDB_DB_PASSWORD` | API 和导入容器共用的 MariaDB 账号。【需要手动命令设置，最好和主要数据库密码一致】 |
 
 部署用的 SSH 公钥须配置在对应服务器上。SSH 用户须能写入 RefDB 目录并运行 Docker。
 
-首次部署时，用 MariaDB 管理员账号执行下面的 SQL，并替换密码。
+首次部署时，连接到对应的mariadb，用 MariaDB 管理员账号执行下面的 SQL，并替换密码。
 
 ```sql
 CREATE DATABASE IF NOT EXISTS kawaru_refdb CHARACTER SET utf8mb4;
 
-CREATE USER 'refdb'@'%' IDENTIFIED BY '设置一个密码';
+CREATE USER 'refdb'@'%' IDENTIFIED BY '设置一个密码'; 【先改好密码】
 GRANT SELECT, INSERT, CREATE, ALTER, DROP, INDEX
   ON `kawaru\_refdb`.* TO 'refdb'@'%';
 ```
 
-按 [环境变量模板](../.env.example) 在服务器上创建 RefDB 的 `.env`，填入 `REFDB_DB_USER=refdb`、`REFDB_DB_PASSWORD` 和当前环境的 `KAWARU_SHARED_NETWORK`。保留 `REFDB_HTTP_PORT=8010` 和 `REFDB_ROOT_PATH=/refdb`，与主仓库的代理配置一致。
+### 创建 `.env`
+
+`.env` 放在对应环境的 RefDB 服务器目录里，与 `compose.yaml` 同级：测试服是 `/opt/kawaru-refdb-dev/.env`，正式服是 `/opt/kawaru-refdb-prod/.env`。Docker Compose 在该目录运行时自动读取它；CD 发布时会先检查它是否存在，缺失则发布失败。
+
+```bash
+DEPLOY_ENV=dev                               # 正式服改为 prod
+DB_PASSWORD='上面 SQL 中为 refdb 设置的密码'    # 密码里不能有单引号
+ENV_FILE="/opt/kawaru-refdb-$DEPLOY_ENV/.env"
+
+env 内容：
+KAWARU_SHARED_NETWORK=kawaru-${DEPLOY_ENV}_default
+REFDB_DB_HOST=mariadb
+REFDB_DB_PORT=3306
+REFDB_DB_NAME=kawaru_refdb
+REFDB_DB_USER=refdb
+REFDB_DB_PASSWORD='${DB_PASSWORD}'
+REFDB_HTTP_PORT=8010
+REFDB_ROOT_PATH=/refdb
+```
+
+`REFDB_HTTP_PORT=8010` 和 `REFDB_ROOT_PATH=/refdb` 须与主仓库的代理配置一致，不要改。
 
 ## 3. 放置数据包
 
-在 RefDB 服务器目录下创建 `data/`，把完整的数据集版本目录放进去。Compose 将这个目录只读挂载到 API 和导入容器的 `/data`。容器运行用户 UID 1000 需要目录的遍历权限和文件的读取权限。已有数据放在其他目录时，更新 Compose 前先把版本目录复制到新的 `data/`。
+在 RefDB 服务器目录下创建 `data/`，把完整的数据集版本目录放进去。Compose 将这个目录只读挂载到 API 和导入容器的 `/data`。**容器运行用户 UID 1000 需要目录的遍历权限和文件的读取权限**。
 
 | 数据包位置 | 导入和运行所需文件 |
 |---|---|
 | `hmdb-<版本>/` | `hmdb.sqlite`，以及索引指向的 `metabolites/…/*.xml`。目录版本须与 SQLite 的 `meta.version` 一致。 |
-| `kegg-<版本>/` | `kegg.sqlite`、`manifest.json` 和 `image/pathway/*.png`。目录版本须与 manifest 一致。抓取结果里的通路图在 `raw/image/`，上传时放到版本目录下作为 `image/`；`raw/` 里的其他内容以及 `list_*.tsv`、`link_*.tsv` 可省略。 |
+| `kegg-<版本>/` | `kegg.sqlite`、`manifest.json` 和 `image/pathway/*.png`。目录版本须与 manifest 一致。 |
 
 ### HMDB 分卷上传
 
 上传大小上限是 **1200 MB/件** 时，将 `metabolites/` 下的编号目录分到两个 ZIP 里，保留它们的相对路径。当前测试服上的两份 ZIP 是 `~/归档.zip` 和 `~/归档 2.zip`，分别为约 579 MB 和 737 MB。将两份 ZIP 的 XML 合并解压到同一个 `metabolites/` 目录。
 
 以测试服的 HMDB `2021-10-24` 版本为例，先在测试服 SSH 终端执行。命令识别 ZIP 内已有 `metabolites/` 前缀和直接包含编号目录这两种布局。
+
+路径记得替换，和你解压路径有关系，这个命令注意下
 
 ```bash
 HMDB_DIR=/opt/kawaru-refdb-dev/data/hmdb-2021-10-24
@@ -75,7 +97,7 @@ HMDB_DIR=/opt/kawaru-refdb-dev/data/hmdb-2021-10-24
     └── ...
 ```
 
-设置容器读权限。
+设置容器读权限。这不确定可以发我ls的结果看看
 
 ```sh
 cd /opt/kawaru-refdb-dev
@@ -84,8 +106,6 @@ chmod -R a+rX data/hmdb-2021-10-24
 ```
 
 完成后再发布或[手动导入 HMDB](#5-手动导入)。直接使用这个版本目录，省略手工 `sha256sum`。首次导入会按 SQLite 索引检查 XML 是否齐全。
-
-公开上线前，确认数据包的发布授权。KEGG 对使用其数据提供学术服务和进行非学术使用分别规定了许可要求。 [KEGG 官方许可条款](https://www.kegg.jp/kegg/legal.html)
 
 ## 4. 发布和验证
 
